@@ -98,7 +98,7 @@ PROMPT;
             throw new \RuntimeException('La respuesta de la IA no tuvo un formato JSON valido.');
         }
 
-        $elapsedMs = (int) round((microtime(true) - $startTime) * 1000);
+        $elapsedMs = max(1, (int) round((microtime(true) - $startTime) * 1000));
 
         return [
             'modelUsed' => $this->model,
@@ -115,6 +115,53 @@ PROMPT;
                 'summary' => $parsed['summary'] ?? '',
             ],
             'rawPayload' => $parsed,
+        ];
+    }
+
+    /**
+     * Línea base reproducible: extracción de texto PDF y expresiones regulares.
+     * No utiliza Gemini ni OCR visual de imágenes.
+     */
+    public function extractBaselineMetadata(string $absoluteFilePath, string $mimeType): array
+    {
+        $startTime = microtime(true);
+        $text = '';
+
+        if ($mimeType === 'application/pdf' && class_exists(Parser::class)) {
+            try {
+                $pdf = (new Parser())->parseFile($absoluteFilePath);
+                $text = $pdf->getText();
+            } catch (\Throwable $e) {
+                Log::warning('No fue posible extraer texto para la línea base: '.$e->getMessage());
+            }
+        }
+
+        $match = static function (string $pattern, string $text): ?string {
+            return preg_match($pattern, $text, $matches) === 1 ? trim($matches[1]) : null;
+        };
+
+        $documentCode = $match('/DOCUMENTO:\s*(.+)$/m', $text);
+        $documentType = $match('/TIPO DOCUMENTAL:\s*(.+)$/m', $text);
+        $issueDate = $match('/FECHA DE EMISION:\s*(\d{4}-\d{2}-\d{2})/m', $text);
+        $sender = $match('/REMITENTE:\s*(.+)$/m', $text);
+        $recipient = $match('/DESTINATARIO:\s*(.+)$/m', $text);
+        $subject = $match('/ASUNTO:\s*(.+)$/m', $text);
+
+        $elapsedMs = max(1, (int) round((microtime(true) - $startTime) * 1000));
+
+        return [
+            'processingTimeMs' => $elapsedMs,
+            'extractedText' => trim($text),
+            'data' => [
+                'documentCode' => $documentCode ?? 'S/N',
+                'documentType' => $documentType ?? 'Oficio',
+                'subject' => $subject ?? '',
+                'sender' => $sender ?? '',
+                'recipient' => $recipient ?? '',
+                'issueDate' => $issueDate ?? date('Y-m-d'),
+                'keywords' => '',
+                'summary' => '',
+            ],
         ];
     }
 

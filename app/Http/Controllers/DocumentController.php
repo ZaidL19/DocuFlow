@@ -7,6 +7,7 @@ use App\Models\AuditLog;
 use App\Models\Document;
 use App\Models\DocumentCategory;
 use App\Services\AiDocumentService;
+use App\Services\ExtractionMetrics;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
@@ -195,7 +196,7 @@ class DocumentController extends Controller
     /**
      * Paso 3: Confirma los metadatos corregidos por el usuario y calcula Exact Match experimental.
      */
-    public function confirmReview(Request $request, Document $document)
+    public function confirmReview(Request $request, Document $document, ExtractionMetrics $metrics)
     {
         $validated = $request->validate([
             'category_id' => ['nullable', 'exists:document_categories,id'],
@@ -211,41 +212,23 @@ class DocumentController extends Controller
 
         $document->update(array_merge($validated, ['status' => 'validado']));
 
-        // Calcular precision Exact Match comparando salida cruda de IA vs validacion humana
+        // Comparar Gemini con la revision humana mediante Exact Match, P/R/F1, CER y WER.
         $aiLog = $document->aiLogs()->latest()->first();
         if ($aiLog && is_array($aiLog->rawAiResponse)) {
-            $fieldsToCompare = ['documentCode', 'documentType', 'subject', 'sender', 'recipient', 'issueDate'];
-            $matches = 0;
-            $fieldMetrics = [];
-            $characterErrors = 0;
-            $characterLengths = 0;
-            foreach ($fieldsToCompare as $field) {
-                $aiVal = mb_strtolower(trim((string) ($aiLog->rawAiResponse[$field] ?? '')));
-                $humanVal = mb_strtolower(trim((string) ($validated[$field] ?? '')));
-                $exactMatch = $aiVal === $humanVal;
-                if ($exactMatch) {
-                    $matches++;
-                }
-
-                $distance = levenshtein($aiVal, $humanVal);
-                $length = max(mb_strlen($humanVal), 1);
-                $characterErrors += $distance;
-                $characterLengths += $length;
-                $fieldMetrics[$field] = [
-                    'exact_match' => $exactMatch,
-                    'character_error_rate' => round($distance / $length, 4),
-                ];
-            }
-            $accuracy = round(($matches / count($fieldsToCompare)) * 100, 2);
-            $characterErrorRate = $characterLengths > 0
-                ? round($characterErrors / $characterLengths, 4)
-                : 0;
+            $evaluation = $metrics->evaluate(
+                $aiLog->rawAiResponse,
+                array_merge($validated, ['issueDate' => (string) $validated['issueDate']])
+            );
 
             $aiLog->update([
                 'humanVerifiedData' => $validated,
-                'fieldMetrics' => $fieldMetrics,
-                'fieldMatchAccuracy' => $accuracy,
-                'characterErrorRate' => $characterErrorRate,
+                'fieldMetrics' => $evaluation['fields'],
+                'fieldMatchAccuracy' => $evaluation['exact_match'],
+                'characterErrorRate' => $evaluation['character_error_rate'],
+                'wordErrorRate' => $evaluation['word_error_rate'],
+                'precision' => $evaluation['precision'],
+                'recall' => $evaluation['recall'],
+                'f1' => $evaluation['f1'],
             ]);
         }
 

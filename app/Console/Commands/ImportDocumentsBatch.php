@@ -8,6 +8,7 @@ use App\Models\Document;
 use App\Models\DocumentCategory;
 use App\Models\User;
 use App\Services\AiDocumentService;
+use App\Services\ExtractionMetrics;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -19,7 +20,7 @@ class ImportDocumentsBatch extends Command
 
     protected $description = 'Procesa un lote real de documentos (PDF/JPG/PNG) usando AiDocumentService (Gemini API)';
 
-    public function handle(AiDocumentService $aiService): int
+    public function handle(AiDocumentService $aiService, ExtractionMetrics $metrics): int
     {
         $folderPath = base_path($this->argument('folder'));
 
@@ -50,6 +51,23 @@ class ImportDocumentsBatch extends Command
 
         $this->info("Iniciando procesamiento real con IA de {$files->count()} documentos...");
 
+        $groundTruth = [];
+        $datasetPath = base_path('06_Investigacion/dataset_casos.csv');
+        if (File::isFile($datasetPath)) {
+            $handle = fopen($datasetPath, 'r');
+            $headers = fgetcsv($handle);
+            if (isset($headers[0])) {
+                $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', $headers[0]);
+            }
+            while (($row = fgetcsv($handle)) !== false) {
+                if (count($headers) === count($row)) {
+                    $record = array_combine($headers, $row);
+                    $groundTruth[$record['case_id']] = $record;
+                }
+            }
+            fclose($handle);
+        }
+
         foreach ($files as $index => $file) {
             $num = $index + 1;
             $originalName = $file->getFilename();
@@ -69,8 +87,16 @@ class ImportDocumentsBatch extends Command
             $absoluteStoredPath = Storage::disk('public')->path($storedPath);
 
             try {
+                $baselineResult = $aiService->extractBaselineMetadata($absoluteStoredPath, $mimeType);
                 $aiResult = $aiService->extractMetadata($absoluteStoredPath, $mimeType);
                 $extracted = $aiResult['data'];
+                $groundTruthRecord = $groundTruth[$originalName] ?? null;
+                $baselineEvaluation = $groundTruthRecord
+                    ? $metrics->evaluate($baselineResult['data'], $groundTruthRecord)
+                    : null;
+                $aiEvaluation = $groundTruthRecord
+                    ? $metrics->evaluate($extracted, $groundTruthRecord)
+                    : null;
 
                 $document = Document::create([
                     'user_id' => $admin->id,
@@ -98,6 +124,18 @@ class ImportDocumentsBatch extends Command
                     'extractionMethod' => 'multimodal_api',
                     'rawAiResponse' => $aiResult['rawPayload'],
                     'processingTimeMs' => $aiResult['processingTimeMs'],
+                    'baselineData' => $baselineResult['data'],
+                    'baselineFieldMetrics' => $baselineEvaluation['fields'] ?? null,
+                    'baselineTimeMs' => $baselineResult['processingTimeMs'],
+                    'groundTruthData' => $groundTruthRecord,
+                    'groundTruthSource' => $groundTruthRecord ? 'synthetic_csv' : null,
+                    'fieldMetrics' => $aiEvaluation['fields'] ?? null,
+                    'fieldMatchAccuracy' => $aiEvaluation['exact_match'] ?? null,
+                    'characterErrorRate' => $aiEvaluation['character_error_rate'] ?? null,
+                    'wordErrorRate' => $aiEvaluation['word_error_rate'] ?? null,
+                    'precision' => $aiEvaluation['precision'] ?? null,
+                    'recall' => $aiEvaluation['recall'] ?? null,
+                    'f1' => $aiEvaluation['f1'] ?? null,
                 ]);
 
                 AuditLog::create([

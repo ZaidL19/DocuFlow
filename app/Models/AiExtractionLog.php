@@ -14,16 +14,28 @@ class AiExtractionLog extends Model
         'extractionMethod',
         'rawAiResponse',
         'humanVerifiedData',
+        'groundTruthData',
+        'groundTruthSource',
         'fieldMetrics',
         'fieldMatchAccuracy',
         'characterErrorRate',
+        'wordErrorRate',
+        'precision',
+        'recall',
+        'f1',
+        'baselineData',
+        'baselineFieldMetrics',
+        'baselineTimeMs',
         'processingTimeMs',
     ];
 
     protected $casts = [
         'rawAiResponse' => 'array',
         'humanVerifiedData' => 'array',
+        'groundTruthData' => 'array',
         'fieldMetrics' => 'array',
+        'baselineData' => 'array',
+        'baselineFieldMetrics' => 'array',
     ];
 
     public function document(): BelongsTo

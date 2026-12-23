@@ -434,3 +434,24 @@ Demostración mínima de extremo a extremo:
 6. Consultarlo mediante el asistente RAG.
 7. Revisar las trazas en Auditoría.
 8. Exportar el CSV experimental.
+
+## 15. Resultados experimentales reales del dataset sintético
+
+La ejecución comparó 50 documentos PDF sintéticos, no datos reales:
+
+| Método | Exact Match | Precision | Recall | F1 | CER | WER | Latencia |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| PDFParser/regex | Menor que Gemini | Hasta 0.5000 por campo | Hasta 0.3600 por campo | Hasta 0.2331 | Documentado por caso | Documentado por caso | 1 ms |
+| Gemini | 99.52% | 1.0000 | 0.9984 | 0.9991 | 0.0047 | 0.0380 | 4001 ms promedio |
+
+Por campo, Gemini logró P/R/F1 de 1.0000/1.0000/1.0000 en código, tipo, fecha, remitente y destinatario. El asunto obtuvo 1.0000/0.9903/0.9947.
+
+Comandos reproducibles:
+
+```bash
+php artisan docs:import-batch storage/app/lote_50
+php artisan docs:experimental-report
+php artisan docs:export-results
+```
+
+La exportación queda en `04_Evidencias/resultados_experimentales.csv`. La verdad terrestre se encuentra en `06_Investigacion/dataset_casos.csv` y está declarada como sintética.

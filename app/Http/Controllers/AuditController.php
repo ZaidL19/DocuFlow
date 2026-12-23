@@ -33,7 +33,7 @@ class AuditController extends Controller
 
         $callback = function () use ($logs) {
             $output = fopen('php://output', 'w');
-            fputcsv($output, ['id', 'documento', 'modelo', 'metodo', 'latencia_ms', 'exact_match_pct', 'cer', 'validado', 'fecha']);
+            fputcsv($output, ['id', 'documento', 'modelo', 'metodo', 'latencia_ms', 'baseline_ms', 'exact_match_pct', 'precision', 'recall', 'f1', 'cer', 'wer', 'verdad_tierra', 'validado', 'fecha']);
 
             foreach ($logs as $log) {
                 fputcsv($output, [
@@ -42,8 +42,14 @@ class AuditController extends Controller
                     $log->modelUsed,
                     $log->extractionMethod,
                     $log->processingTimeMs,
+                    $log->baselineTimeMs,
                     $log->fieldMatchAccuracy,
+                    $log->precision,
+                    $log->recall,
+                    $log->f1,
                     $log->characterErrorRate,
+                    $log->wordErrorRate,
+                    $log->groundTruthSource ?? 'sin_registro',
                     $log->humanVerifiedData ? 'si' : 'no',
                     $log->created_at->toIso8601String(),
                 ]);
