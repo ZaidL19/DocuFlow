@@ -40,6 +40,11 @@ Migraciones: `users`, `document_categories`, `documents`, `ai_extraction_logs`, 
 ## 7. Seguridad
 
 Se usa autenticación de sesiones, hashes Bcrypt, CSRF, validación servidor, middleware de roles, limitación API y `.env` para el secreto de Gemini.
+La API REST también exige `DOCUFLOW_API_TOKEN` mediante `X-API-TOKEN` o `Authorization: Bearer`.
+
+## 7.1. Búsqueda semántica
+
+El repositorio y el RAG generan embeddings con Gemini, almacenan el vector en MySQL y ordenan candidatos por similitud coseno. Si el servicio de embeddings no está disponible, la recuperación conserva búsqueda SQL sobre metadatos y texto extraído.
 
 ## 8. Pruebas
 

@@ -9,6 +9,7 @@ use App\Models\DocumentCategory;
 use App\Models\User;
 use App\Services\AiDocumentService;
 use App\Services\ExtractionMetrics;
+use App\Services\SemanticEmbeddingService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Storage;
@@ -20,7 +21,7 @@ class ImportDocumentsBatch extends Command
 
     protected $description = 'Procesa un lote real de documentos (PDF/JPG/PNG) usando AiDocumentService (Gemini API)';
 
-    public function handle(AiDocumentService $aiService, ExtractionMetrics $metrics): int
+    public function handle(AiDocumentService $aiService, ExtractionMetrics $metrics, SemanticEmbeddingService $embeddingService): int
     {
         $folderPath = base_path($this->argument('folder'));
 
@@ -116,6 +117,25 @@ class ImportDocumentsBatch extends Command
                     'fileSize' => $file->getSize(),
                     'status' => 'pendiente_revision',
                 ]);
+
+                $embeddingText = implode("\n", array_filter([
+                    $document->documentCode,
+                    $document->documentType,
+                    $document->subject,
+                    $document->sender,
+                    $document->recipient,
+                    $document->keywords,
+                    $document->summary,
+                    $document->extractedText,
+                ]));
+                $embedding = $embeddingService->embed($embeddingText);
+                if ($embedding !== null) {
+                    $document->update([
+                        'embedding' => $embedding,
+                        'embeddingModel' => env('GEMINI_EMBEDDING_MODEL', 'gemini-embedding-001'),
+                        'embeddingUpdatedAt' => now(),
+                    ]);
+                }
 
                 AiExtractionLog::create([
                     'document_id' => $document->id,

@@ -8,27 +8,18 @@ use App\Models\Document;
 use App\Models\DocumentCategory;
 use App\Services\AiDocumentService;
 use App\Services\ExtractionMetrics;
+use App\Services\SemanticEmbeddingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Smalot\PdfParser\Parser;
 
 class DocumentController extends Controller
 {
-    public function index(Request $request)
+    public function index(Request $request, SemanticEmbeddingService $embeddingService)
     {
         $query = Document::with(['user', 'category'])->latest();
-
-        if ($request->filled('q')) {
-            $term = $request->input('q');
-            $query->where(function ($q) use ($term) {
-                $q->where('documentCode', 'like', "%{$term}%")
-                    ->orWhere('subject', 'like', "%{$term}%")
-                    ->orWhere('sender', 'like', "%{$term}%")
-                    ->orWhere('keywords', 'like', "%{$term}%")
-                    ->orWhere('extractedText', 'like', "%{$term}%");
-            });
-        }
 
         if ($request->filled('documentType')) {
             $query->where('documentType', $request->input('documentType'));
@@ -38,7 +29,47 @@ class DocumentController extends Controller
             $query->where('status', $request->input('status'));
         }
 
-        $documents = $query->paginate(10)->withQueryString();
+        $documents = null;
+        $term = trim((string) $request->input('q', ''));
+
+        if ($term !== '') {
+            $queryEmbedding = $embeddingService->embed($term);
+
+            if ($queryEmbedding !== null) {
+                $candidates = $query->take(500)->get();
+                $ranked = $candidates->sortByDesc(function (Document $document) use ($embeddingService, $queryEmbedding) {
+                    return is_array($document->embedding)
+                        ? $embeddingService->cosineSimilarity($queryEmbedding, $document->embedding)
+                        : -1;
+                })->values();
+
+                $page = max(1, $request->integer('page', 1));
+                $documents = new LengthAwarePaginator(
+                    $ranked->slice(($page - 1) * 10, 10)->values(),
+                    $ranked->count(),
+                    10,
+                    $page,
+                    ['path' => $request->url(), 'query' => $request->query()]
+                );
+            }
+        }
+
+        if ($documents === null) {
+            if ($term !== '') {
+                $query->where(function ($q) use ($term) {
+                    $q->where('documentCode', 'like', "%{$term}%")
+                        ->orWhere('subject', 'like', "%{$term}%")
+                        ->orWhere('sender', 'like', "%{$term}%")
+                        ->orWhere('recipient', 'like', "%{$term}%")
+                        ->orWhere('keywords', 'like', "%{$term}%")
+                        ->orWhere('summary', 'like', "%{$term}%")
+                        ->orWhere('documentType', 'like', "%{$term}%")
+                        ->orWhere('extractedText', 'like', "%{$term}%");
+                });
+            }
+
+            $documents = $query->paginate(10)->withQueryString();
+        }
         $categories = DocumentCategory::all();
 
         return view('documents.index', compact('documents', 'categories'));
@@ -94,6 +125,7 @@ class DocumentController extends Controller
             'fileSize' => $file->getSize(),
             'status' => 'pendiente_revision',
         ]);
+        $this->indexDocumentEmbedding($document, app(SemanticEmbeddingService::class));
 
         // Registrar traza experimental en ai_extraction_logs
         AiExtractionLog::create([
@@ -131,7 +163,7 @@ class DocumentController extends Controller
     /**
      * Carga Manual: Guarda el archivo y los metadatos ingresados directamente por el operador.
      */
-    public function storeManual(Request $request)
+    public function storeManual(Request $request, SemanticEmbeddingService $embeddingService)
     {
         $validated = $request->validate([
             'file' => ['required', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:10240'],
@@ -180,6 +212,7 @@ class DocumentController extends Controller
             'fileSize' => $file->getSize(),
             'status' => 'validado',
         ]);
+        $this->indexDocumentEmbedding($document, $embeddingService);
 
         AuditLog::create([
             'document_id' => $document->id,
@@ -196,7 +229,7 @@ class DocumentController extends Controller
     /**
      * Paso 3: Confirma los metadatos corregidos por el usuario y calcula Exact Match experimental.
      */
-    public function confirmReview(Request $request, Document $document, ExtractionMetrics $metrics)
+    public function confirmReview(Request $request, Document $document, ExtractionMetrics $metrics, SemanticEmbeddingService $embeddingService)
     {
         $validated = $request->validate([
             'category_id' => ['nullable', 'exists:document_categories,id'],
@@ -211,6 +244,7 @@ class DocumentController extends Controller
         ]);
 
         $document->update(array_merge($validated, ['status' => 'validado']));
+        $this->indexDocumentEmbedding($document, $embeddingService);
 
         // Comparar Gemini con la revision humana mediante Exact Match, P/R/F1, CER y WER.
         $aiLog = $document->aiLogs()->latest()->first();
@@ -270,5 +304,30 @@ class DocumentController extends Controller
 
         return redirect()->route('documents.index')
             ->with('success', "Documento {$code} eliminado.");
+    }
+
+    private function indexDocumentEmbedding(Document $document, SemanticEmbeddingService $embeddingService): void
+    {
+        $text = implode("\n", array_filter([
+            $document->documentCode,
+            $document->documentType,
+            $document->subject,
+            $document->sender,
+            $document->recipient,
+            $document->keywords,
+            $document->summary,
+            $document->extractedText,
+        ]));
+        $embedding = $embeddingService->embed($text);
+
+        if ($embedding === null) {
+            return;
+        }
+
+        $document->update([
+            'embedding' => $embedding,
+            'embeddingModel' => env('GEMINI_EMBEDDING_MODEL', 'gemini-embedding-001'),
+            'embeddingUpdatedAt' => now(),
+        ]);
     }
 }

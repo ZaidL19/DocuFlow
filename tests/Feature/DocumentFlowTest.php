@@ -65,6 +65,9 @@ class DocumentFlowTest extends TestCase
 
     public function test_api_returns_only_validated_documents(): void
     {
+        putenv('DOCUFLOW_API_TOKEN=test-api-token');
+        $_ENV['DOCUFLOW_API_TOKEN'] = 'test-api-token';
+        $_SERVER['DOCUFLOW_API_TOKEN'] = 'test-api-token';
         $user = User::create([
             'name' => 'API User',
             'email' => 'api-test@docuflow.com',
@@ -90,10 +93,54 @@ class DocumentFlowTest extends TestCase
         ]);
 
         $this->actingAs($user)
+            ->withHeader('X-API-TOKEN', 'test-api-token')
             ->getJson('/api/v1/documents')
             ->assertOk()
             ->assertJsonPath('count', 1)
             ->assertJsonPath('data.0.documentCode', 'RES-API-001');
+    }
+
+    public function test_api_requires_valid_token(): void
+    {
+        putenv('DOCUFLOW_API_TOKEN=other-api-token');
+        $_ENV['DOCUFLOW_API_TOKEN'] = 'other-api-token';
+        $_SERVER['DOCUFLOW_API_TOKEN'] = 'other-api-token';
+
+        $this->withHeader('X-API-TOKEN', 'wrong-token')
+            ->getJson('/api/v1/documents')
+            ->assertUnauthorized();
+    }
+
+    public function test_repository_keyword_search_remains_available_as_fallback(): void
+    {
+        $operator = User::create([
+            'name' => 'Search Operator',
+            'email' => 'search-test@docuflow.com',
+            'password' => bcrypt('Secret123*'),
+            'role' => 'Operador',
+        ]);
+        $category = DocumentCategory::create([
+            'name' => 'Búsqueda',
+            'description' => 'Categoría de prueba',
+        ]);
+        Document::create([
+            'user_id' => $operator->id,
+            'category_id' => $category->id,
+            'documentCode' => 'OFICIO-BUSQUEDA-001',
+            'documentType' => 'Oficio',
+            'subject' => 'Solicitud presupuestal especial',
+            'sender' => 'Recursos Humanos',
+            'recipient' => 'Planeamiento',
+            'issueDate' => '2026-02-02',
+            'status' => 'validado',
+            'filePath' => 'documents/search.pdf',
+            'originalFileName' => 'search.pdf',
+        ]);
+
+        $this->actingAs($operator)
+            ->get(route('documents.index', ['q' => 'presupuestal']))
+            ->assertOk()
+            ->assertSee('OFICIO-BUSQUEDA-001');
     }
 
     public function test_audit_export_is_admin_only(): void

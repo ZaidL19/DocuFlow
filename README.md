@@ -455,3 +455,23 @@ php artisan docs:export-results
 ```
 
 La exportación queda en `04_Evidencias/resultados_experimentales.csv`. La verdad terrestre se encuentra en `06_Investigacion/dataset_casos.csv` y está declarada como sintética.
+
+## 16. Búsqueda semántica y autenticación API
+
+El repositorio combina ranking por embeddings con búsqueda SQL como fallback. Cada consulta se convierte en embedding y los documentos validados se ordenan por similitud coseno; si el proveedor no responde, se usa `LIKE` sobre metadatos y OCR.
+
+El RAG combina recuperación SQL inicial con embeddings persistidos y similitud coseno. Los embeddings se generan con `GEMINI_EMBEDDING_MODEL=gemini-embedding-001` y se reindexan mediante:
+
+```bash
+php artisan docs:index-embeddings
+```
+
+Si el proveedor no está disponible o una base contiene documentos sin embedding, el sistema conserva recuperación SQL como degradación controlada.
+
+La API REST requiere `DOCUFLOW_API_TOKEN` en `.env` y el header `X-API-TOKEN` o `Authorization: Bearer`.
+
+Ejemplo:
+
+```bash
+curl -H "X-API-TOKEN: $DOCUFLOW_API_TOKEN" http://127.0.0.1:8000/api/v1/documents
+```

@@ -38,6 +38,7 @@ Por campo, Gemini alcanzó P/R/F1 de 1.0000/1.0000/1.0000 en código, tipo, fech
 ## Discusión
 
 Analizar diferencias, casos erróneos, dependencia de red, sesgos de los PDFs sintéticos y amenazas a validez externa.
+La recuperación RAG usa embeddings persistidos mediante Gemini y similitud coseno, con candidatos iniciales provenientes de metadatos/texto. Si no existe embedding o el servicio falla, se conserva una recuperación SQL como degradación controlada.
 
 ## Conclusiones
 

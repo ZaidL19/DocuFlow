@@ -2,6 +2,22 @@
 
 Base: `/api/v1`
 
+## Autenticación
+
+Enviar `DOCUFLOW_API_TOKEN` en:
+
+```bash
+Authorization: Bearer <token>
+```
+
+o:
+
+```bash
+X-API-TOKEN: <token>
+```
+
+Sin token válido responde `401`. Si el servidor no tiene `DOCUFLOW_API_TOKEN` configurado responde `503`. Nunca agregar el token a Git.
+
 ## GET /documents
 
 Lista documentos validados.

@@ -3,6 +3,7 @@
 namespace Tests\Unit;
 
 use App\Services\ExtractionMetrics;
+use App\Services\SemanticEmbeddingService;
 use PHPUnit\Framework\TestCase;
 
 class ExtractionMetricsTest extends TestCase
@@ -54,5 +55,46 @@ class ExtractionMetricsTest extends TestCase
         $this->assertLessThan(100, $result['exact_match']);
         $this->assertGreaterThan(0, $result['character_error_rate']);
         $this->assertGreaterThan(0, $result['word_error_rate']);
+    }
+
+    public function test_word_error_rate_uses_word_edit_distance(): void
+    {
+        $metrics = new ExtractionMetrics();
+        $result = $metrics->evaluate(
+            [
+                'documentCode' => 'OFICIO 001',
+                'documentType' => 'Oficio',
+                'subject' => 'hola mundo',
+                'sender' => 'RRHH',
+                'recipient' => 'Planeamiento',
+                'issueDate' => '2026-02-02',
+            ],
+            [
+                'documentCode' => 'OFICIO 001',
+                'documentType' => 'Oficio',
+                'subject' => 'hola mundo nuevo',
+                'sender' => 'RRHH',
+                'recipient' => 'Planeamiento',
+                'issueDate' => '2026-02-02',
+            ]
+        );
+
+        $this->assertEqualsWithDelta(1 / 3, $result['fields']['subject']['word_error_rate'], 0.0001);
+    }
+
+    public function test_cosine_similarity_identifies_matching_vectors(): void
+    {
+        $service = new SemanticEmbeddingService();
+
+        $this->assertEqualsWithDelta(
+            1.0,
+            $service->cosineSimilarity([1, 0, 1], [1, 0, 1]),
+            0.0001
+        );
+        $this->assertEqualsWithDelta(
+            0.0,
+            $service->cosineSimilarity([1, 0], [0, 1]),
+            0.0001
+        );
     }
 }

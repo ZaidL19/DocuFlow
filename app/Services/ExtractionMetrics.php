@@ -101,16 +101,43 @@ class ExtractionMetrics
     {
         $predictedWords = array_values(array_filter(preg_split('/\s+/', $predicted) ?: []));
         $expectedWords = array_values(array_filter(preg_split('/\s+/', $expected) ?: []));
-        $errors = count($predictedWords) === 0
-            ? count($expectedWords)
-            : levenshtein(implode(' ', $predictedWords), implode(' ', $expectedWords));
         $length = max(count($expectedWords), 1);
+        $errors = $this->wordEditDistance($predictedWords, $expectedWords);
 
         return [
             'errors' => $errors,
             'length' => $length,
             'rate' => round($errors / $length, 4),
         ];
+    }
+
+    private function wordEditDistance(array $predicted, array $expected): int
+    {
+        $predictedLength = count($predicted);
+        $expectedLength = count($expected);
+        $distance = array_fill(0, $predictedLength + 1, null);
+
+        for ($predictedIndex = 0; $predictedIndex <= $predictedLength; $predictedIndex++) {
+            $distance[$predictedIndex] = array_fill(0, $expectedLength + 1, 0);
+            $distance[$predictedIndex][0] = $predictedIndex;
+        }
+
+        for ($expectedIndex = 0; $expectedIndex <= $expectedLength; $expectedIndex++) {
+            $distance[0][$expectedIndex] = $expectedIndex;
+        }
+
+        for ($predictedIndex = 1; $predictedIndex <= $predictedLength; $predictedIndex++) {
+            for ($expectedIndex = 1; $expectedIndex <= $expectedLength; $expectedIndex++) {
+                $substitutionCost = $predicted[$predictedIndex - 1] === $expected[$expectedIndex - 1] ? 0 : 1;
+                $distance[$predictedIndex][$expectedIndex] = min(
+                    $distance[$predictedIndex - 1][$expectedIndex] + 1,
+                    $distance[$predictedIndex][$expectedIndex - 1] + 1,
+                    $distance[$predictedIndex - 1][$expectedIndex - 1] + $substitutionCost
+                );
+            }
+        }
+
+        return $distance[$predictedLength][$expectedLength];
     }
 
     private function average(array $fieldMetrics, string $key): float

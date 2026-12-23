@@ -9,7 +9,7 @@
 <div class="card p-3 mb-4">
     <form method="GET" action="{{ route('documents.index') }}" class="row g-2">
         <div class="col-md-5">
-            <input type="text" name="q" class="form-control" placeholder="Buscar por codigo, asunto, remitente o contenido OCR..." value="{{ request('q') }}">
+            <input type="text" name="q" class="form-control" placeholder="Busqueda semantica por concepto, codigo, asunto, remitente u OCR..." value="{{ request('q') }}">
         </div>
         <div class="col-md-3">
             <select name="documentType" class="form-select">

@@ -25,10 +25,15 @@ class Document extends Model
         'mimeType',
         'fileSize',
         'status',
+        'embedding',
+        'embeddingModel',
+        'embeddingUpdatedAt',
     ];
 
     protected $casts = [
         'issueDate' => 'date',
+        'embedding' => 'array',
+        'embeddingUpdatedAt' => 'datetime',
     ];
 
     public function user(): BelongsTo

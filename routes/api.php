@@ -3,7 +3,7 @@
 use App\Models\Document;
 use Illuminate\Support\Facades\Route;
 
-Route::prefix('v1')->middleware('throttle:60,1')->group(function () {
+Route::prefix('v1')->middleware(['api.token', 'throttle:60,1'])->group(function () {
     Route::get('/documents', function () {
         return response()->json([
             'status' => 'success',

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AuditLog;
 use App\Models\Document;
 use App\Services\AiDocumentService;
+use App\Services\SemanticEmbeddingService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
@@ -15,7 +16,7 @@ class RagSearchController extends Controller
         return view('rag.index');
     }
 
-    public function query(Request $request, AiDocumentService $aiService)
+    public function query(Request $request, AiDocumentService $aiService, SemanticEmbeddingService $embeddingService)
     {
         $request->validate([
             'question' => ['required', 'string', 'min:4', 'max:500'],
@@ -38,7 +39,18 @@ class RagSearchController extends Controller
             });
         }
 
-        $retrieved = $docsQuery->latest()->take(5)->get()->toArray();
+        $questionEmbedding = $embeddingService->embed($question);
+        $candidateDocs = $docsQuery->latest()->take(50)->get();
+
+        if ($questionEmbedding !== null) {
+            $candidateDocs = $candidateDocs->sortByDesc(function (Document $document) use ($embeddingService, $questionEmbedding) {
+                return is_array($document->embedding)
+                    ? $embeddingService->cosineSimilarity($questionEmbedding, $document->embedding)
+                    : -1;
+            });
+        }
+
+        $retrieved = $candidateDocs->take(5)->values()->toArray();
 
         try {
             $ragResult = $aiService->answerRagQuery($question, $retrieved);

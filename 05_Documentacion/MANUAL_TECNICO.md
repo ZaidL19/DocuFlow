@@ -21,6 +21,19 @@ php artisan serve
 
 Configura `DB_*` y `GEMINI_API_KEY` sin publicar secretos reales.
 
+Variables adicionales:
+
+```dotenv
+GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+DOCUFLOW_API_TOKEN=un_token_largo_y_aleatorio
+```
+
+Para indexar documentos existentes:
+
+```bash
+php artisan docs:index-embeddings
+```
+
 ## Comandos experimentales
 
 ```bash
