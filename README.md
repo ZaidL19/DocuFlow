@@ -292,5 +292,145 @@ DocuFlow/
 ├── tests/Feature/           # Pruebas automatizadas de flujos y seguridad
 
 ├── .env.example             # Plantilla de variables de entorno (sin secretos)
-
 └── README.md                # Documentación técnica de instalación y uso
+
+---
+
+## 9. Alcance funcional final
+
+Los módulos operativos cerrados son:
+
+1. Autenticación y cierre de sesión.
+2. Roles Administrador, Operador y Auditor.
+3. Registro documental manual y asistido por IA.
+4. Revisión humana de metadatos extraídos.
+5. Repositorio con filtros y búsqueda sobre metadatos y texto OCR.
+6. Asistente RAG limitado a documentos con estado `validado`.
+7. Auditoría de acciones y trazas experimentales de extracción.
+8. API REST de lectura de documentos validados.
+
+Las operaciones destructivas están restringidas al rol Administrador. Los errores de carga se muestran sin exponer secretos ni respuestas completas del proveedor externo.
+
+## 10. API REST
+
+Base: `/api/v1`
+
+| Método | Ruta | Descripción | Respuestas principales |
+|---|---|---|---|
+| `GET` | `/documents` | Lista documentos validados | `200`, `429` |
+| `GET` | `/documents/{id}` | Obtiene un documento validado | `200`, `404`, `429` |
+
+Ejemplo:
+
+```bash
+curl "http://127.0.0.1:8000/api/v1/documents"
+```
+
+Respuesta:
+
+```json
+{
+  "status": "success",
+  "count": 1,
+  "data": [
+    {
+      "id": 1,
+      "documentCode": "OFICIO N° 001-2026",
+      "documentType": "Oficio",
+      "subject": "Solicitud de información"
+    }
+  ]
+}
+```
+
+Los datos expuestos son de sólo lectura y se limitan a documentos validados. Las rutas API tienen limitación de 60 solicitudes por minuto.
+
+## 11. Base de datos y respaldo
+
+Antes de ejecutar el proyecto se requiere MySQL 8 con una base llamada `bd_docuflow_ai`.
+
+```sql
+CREATE DATABASE bd_docuflow_ai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
+
+Migraciones y datos demostrativos:
+
+```bash
+php artisan migrate:fresh --seed
+php artisan storage:link
+```
+
+Respaldo y restauración MySQL:
+
+```bash
+mysqldump -u root -p bd_docuflow_ai > respaldo_docuflow.sql
+mysql -u root -p bd_docuflow_ai < respaldo_docuflow.sql
+```
+
+No incluyas las contraseñas reales del servidor en archivos versionados.
+
+## 12. Evaluación experimental de IA
+
+El flujo correcto compara la propuesta de Gemini con la corrección humana al confirmar un documento:
+
+- Exact Match por campo y promedio global.
+- Character Error Rate (CER) por campo y agregado.
+- Latencia de procesamiento en milisegundos.
+- Método de extracción y modelo utilizado.
+- Datos humanos verificados y trazabilidad del caso.
+
+El lote importado no asigna `100%` de precisión automáticamente. Los archivos quedan en `pendiente_revision` hasta que un operador confirme los metadatos.
+
+Resumen reproducible:
+
+```bash
+php artisan docs:experimental-report
+```
+
+Exportación desde la aplicación:
+
+- Ruta web: `/audit/export`
+- Permiso: Administrador o Auditor
+- Formato: CSV UTF-8 con un registro por ejecución de IA
+
+Los casos sin revisión humana deben excluirse del denominador de Exact Match y CER.
+
+## 13. Seguridad y configuración
+
+- Contraseñas cifradas con Bcrypt.
+- Sesiones autenticadas y protección CSRF.
+- Validación de archivos por tipo y tamaño máximo de 10 MB.
+- Control de autorización por middleware de rol.
+- Secretos externos únicamente en `.env`.
+- API key y datos sensibles nunca deben añadirse a Git.
+- Auditoría de carga, revisión, eliminación y consultas RAG.
+- Archivo público sólo para demostración; en producción se recomienda almacenamiento privado y URLs autorizadas.
+
+Comprobación de archivos sensibles antes de publicar:
+
+```bash
+git grep -n "AIza"
+git status --short
+```
+
+## 14. Pruebas y demostración
+
+Ejecutar:
+
+```bash
+php artisan test
+php artisan route:list
+```
+
+Pruebas disponibles: acceso de invitados, acceso autenticado, restricción de eliminación por rol, publicación exclusiva de documentos validados mediante API y acceso al exportador experimental.
+
+Demostración mínima de extremo a extremo:
+
+1. Iniciar sesión como Administrador o Operador.
+2. Cargar un documento PDF o imagen con extracción IA.
+3. Revisar y corregir metadatos.
+4. Confirmar el documento para convertirlo en validado.
+5. Buscarlo en el repositorio.
+6. Consultarlo mediante el asistente RAG.
+7. Revisar las trazas en Auditoría.
+8. Exportar el CSV experimental.

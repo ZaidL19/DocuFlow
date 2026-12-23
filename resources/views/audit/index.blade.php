@@ -3,6 +3,14 @@
 @section('content')
 <h3 class="fw-bold mb-4">Auditoria del Sistema y Registro Experimental IA</h3>
 
+@if(auth()->user()->isAdmin() || auth()->user()->role === 'Auditor')
+<div class="mb-3 text-end">
+    <a href="{{ route('audit.export') }}" class="btn btn-outline-success">
+        <i class="fa-solid fa-file-csv me-1"></i> Exportar resultados experimentales
+    </a>
+</div>
+@endif
+
 <div class="card p-4 mb-4">
     <h5 class="fw-bold text-primary mb-3">Trazas Experimentales de Extraccion IA (Semana 11 / 16)</h5>
     <div class="table-responsive">

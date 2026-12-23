@@ -34,4 +34,7 @@ Route::middleware('auth')->group(function () {
 
     // Modulo Auditoria y Trazabilidad Experimental
     Route::get('/audit', [AuditController::class, 'index'])->name('audit.index');
+    Route::get('/audit/export', [AuditController::class, 'export'])
+        ->middleware('role:Administrador,Auditor')
+        ->name('audit.export');
 });

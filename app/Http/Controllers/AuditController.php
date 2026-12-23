@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AiExtractionLog;
 use App\Models\AuditLog;
+use Illuminate\Support\Facades\Response;
 
 class AuditController extends Controller
 {
@@ -19,5 +20,38 @@ class AuditController extends Controller
             ->get();
 
         return view('audit.index', compact('auditLogs', 'aiLogs'));
+    }
+
+    public function export()
+    {
+        $logs = AiExtractionLog::with('document')->latest()->get();
+
+        $headers = [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="docuflow-experimental-results.csv"',
+        ];
+
+        $callback = function () use ($logs) {
+            $output = fopen('php://output', 'w');
+            fputcsv($output, ['id', 'documento', 'modelo', 'metodo', 'latencia_ms', 'exact_match_pct', 'cer', 'validado', 'fecha']);
+
+            foreach ($logs as $log) {
+                fputcsv($output, [
+                    $log->id,
+                    $log->document->documentCode ?? '',
+                    $log->modelUsed,
+                    $log->extractionMethod,
+                    $log->processingTimeMs,
+                    $log->fieldMatchAccuracy,
+                    $log->characterErrorRate,
+                    $log->humanVerifiedData ? 'si' : 'no',
+                    $log->created_at->toIso8601String(),
+                ]);
+            }
+
+            fclose($output);
+        };
+
+        return Response::stream($callback, 200, $headers);
     }
 }

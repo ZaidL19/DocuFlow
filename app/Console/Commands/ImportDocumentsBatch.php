@@ -16,22 +16,25 @@ use Illuminate\Support\Str;
 class ImportDocumentsBatch extends Command
 {
     protected $signature = 'docs:import-batch {folder=storage/app/lote_50}';
+
     protected $description = 'Procesa un lote real de documentos (PDF/JPG/PNG) usando AiDocumentService (Gemini API)';
 
     public function handle(AiDocumentService $aiService): int
     {
         $folderPath = base_path($this->argument('folder'));
 
-        if (!File::isDirectory($folderPath)) {
+        if (! File::isDirectory($folderPath)) {
             $this->error("La carpeta no existe: {$folderPath}");
+
             return self::FAILURE;
         }
 
         $admin = User::where('role', 'Administrador')->first() ?? User::first();
         $defaultCategory = DocumentCategory::first();
 
-        if (!$admin) {
+        if (! $admin) {
             $this->error('No hay usuarios registrados. Ejecuta primero: php artisan db:seed');
+
             return self::FAILURE;
         }
 
@@ -41,6 +44,7 @@ class ImportDocumentsBatch extends Command
 
         if ($files->isEmpty()) {
             $this->warn('No se encontraron archivos PDF, JPG o PNG en la carpeta.');
+
             return self::SUCCESS;
         }
 
@@ -59,8 +63,8 @@ class ImportDocumentsBatch extends Command
             $this->line("[{$num}/{$files->count()}] Procesando: {$originalName}...");
 
             // Copiar archivo a storage/app/public/documents
-            $targetName = Str::uuid() . '.' . $ext;
-            $storedPath = 'documents/' . $targetName;
+            $targetName = Str::uuid().'.'.$ext;
+            $storedPath = 'documents/'.$targetName;
             Storage::disk('public')->put($storedPath, File::get($file->getPathname()));
             $absoluteStoredPath = Storage::disk('public')->path($storedPath);
 
@@ -84,7 +88,7 @@ class ImportDocumentsBatch extends Command
                     'originalFileName' => $originalName,
                     'mimeType' => $mimeType,
                     'fileSize' => $file->getSize(),
-                    'status' => 'validado',
+                    'status' => 'pendiente_revision',
                 ]);
 
                 AiExtractionLog::create([
@@ -93,8 +97,6 @@ class ImportDocumentsBatch extends Command
                     'modelUsed' => $aiResult['modelUsed'],
                     'extractionMethod' => 'multimodal_api',
                     'rawAiResponse' => $aiResult['rawPayload'],
-                    'humanVerifiedData' => $extracted,
-                    'fieldMatchAccuracy' => 100.00,
                     'processingTimeMs' => $aiResult['processingTimeMs'],
                 ]);
 
@@ -109,7 +111,7 @@ class ImportDocumentsBatch extends Command
                 $this->info("   OK -> {$document->documentCode} ({$aiResult['processingTimeMs']} ms)");
             } catch (\Throwable $e) {
                 Storage::disk('public')->delete($storedPath);
-                $this->error("   Error en {$originalName}: " . $e->getMessage());
+                $this->error("   Error en {$originalName}: ".$e->getMessage());
             }
 
             // Pausa de 4 segundos para respetar el limite RPM de la API gratuita de Gemini
@@ -119,6 +121,7 @@ class ImportDocumentsBatch extends Command
         }
 
         $this->info('Proceso por lote finalizado.');
+
         return self::SUCCESS;
     }
 }

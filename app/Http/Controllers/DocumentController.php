@@ -10,6 +10,7 @@ use App\Services\AiDocumentService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Storage;
+use Smalot\PdfParser\Parser;
 
 class DocumentController extends Controller
 {
@@ -21,10 +22,10 @@ class DocumentController extends Controller
             $term = $request->input('q');
             $query->where(function ($q) use ($term) {
                 $q->where('documentCode', 'like', "%{$term}%")
-                  ->orWhere('subject', 'like', "%{$term}%")
-                  ->orWhere('sender', 'like', "%{$term}%")
-                  ->orWhere('keywords', 'like', "%{$term}%")
-                  ->orWhere('extractedText', 'like', "%{$term}%");
+                    ->orWhere('subject', 'like', "%{$term}%")
+                    ->orWhere('sender', 'like', "%{$term}%")
+                    ->orWhere('keywords', 'like', "%{$term}%")
+                    ->orWhere('extractedText', 'like', "%{$term}%");
             });
         }
 
@@ -45,6 +46,7 @@ class DocumentController extends Controller
     public function create()
     {
         $categories = DocumentCategory::all();
+
         return view('documents.create', compact('categories'));
     }
 
@@ -66,7 +68,8 @@ class DocumentController extends Controller
             $aiResult = $aiService->extractMetadata($absolutePath, $file->getMimeType());
         } catch (\Throwable $e) {
             Storage::disk('public')->delete($storedPath);
-            return back()->withErrors(['file' => 'Error al procesar con IA: ' . $e->getMessage()]);
+
+            return back()->withErrors(['file' => 'Error al procesar con IA: '.$e->getMessage()]);
         }
 
         $extracted = $aiResult['data'];
@@ -123,6 +126,7 @@ class DocumentController extends Controller
 
         return view('documents.review', compact('document', 'categories', 'latestAiLog'));
     }
+
     /**
      * Carga Manual: Guarda el archivo y los metadatos ingresados directamente por el operador.
      */
@@ -147,9 +151,9 @@ class DocumentController extends Controller
 
         // Extraer texto plano local si es PDF para mantener disponible la busqueda y el RAG
         $extractedText = '';
-        if ($file->getMimeType() === 'application/pdf' && class_exists(\Smalot\PdfParser\Parser::class)) {
+        if ($file->getMimeType() === 'application/pdf' && class_exists(Parser::class)) {
             try {
-                $parser = new \Smalot\PdfParser\Parser();
+                $parser = new Parser;
                 $pdf = $parser->parseFile($absolutePath);
                 $extractedText = trim($pdf->getText());
             } catch (\Throwable $e) {
@@ -212,18 +216,36 @@ class DocumentController extends Controller
         if ($aiLog && is_array($aiLog->rawAiResponse)) {
             $fieldsToCompare = ['documentCode', 'documentType', 'subject', 'sender', 'recipient', 'issueDate'];
             $matches = 0;
+            $fieldMetrics = [];
+            $characterErrors = 0;
+            $characterLengths = 0;
             foreach ($fieldsToCompare as $field) {
                 $aiVal = mb_strtolower(trim((string) ($aiLog->rawAiResponse[$field] ?? '')));
                 $humanVal = mb_strtolower(trim((string) ($validated[$field] ?? '')));
-                if ($aiVal === $humanVal) {
+                $exactMatch = $aiVal === $humanVal;
+                if ($exactMatch) {
                     $matches++;
                 }
+
+                $distance = levenshtein($aiVal, $humanVal);
+                $length = max(mb_strlen($humanVal), 1);
+                $characterErrors += $distance;
+                $characterLengths += $length;
+                $fieldMetrics[$field] = [
+                    'exact_match' => $exactMatch,
+                    'character_error_rate' => round($distance / $length, 4),
+                ];
             }
             $accuracy = round(($matches / count($fieldsToCompare)) * 100, 2);
+            $characterErrorRate = $characterLengths > 0
+                ? round($characterErrors / $characterLengths, 4)
+                : 0;
 
             $aiLog->update([
                 'humanVerifiedData' => $validated,
+                'fieldMetrics' => $fieldMetrics,
                 'fieldMatchAccuracy' => $accuracy,
+                'characterErrorRate' => $characterErrorRate,
             ]);
         }
 
@@ -242,6 +264,7 @@ class DocumentController extends Controller
     public function show(Document $document)
     {
         $document->load(['user', 'category', 'aiLogs', 'auditLogs.user']);
+
         return view('documents.show', compact('document'));
     }
 
