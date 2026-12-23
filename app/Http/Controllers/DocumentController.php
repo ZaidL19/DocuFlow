@@ -113,7 +113,7 @@ class DocumentController extends Controller
         ]);
 
         return redirect()->route('documents.review', $document->id)
-            ->with('success', "Metadatos extraidos por IA en {$aiResult['processingTimeMs']} ms. Revisa y confirma los campos.");
+            ->with('success', "Datos extraidos por IA en {$aiResult['processingTimeMs']} ms. Revisa y confirma los campos.");
     }
 
     /**

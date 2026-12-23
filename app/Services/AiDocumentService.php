@@ -18,7 +18,7 @@ class AiDocumentService
     }
 
     /**
-     * Extrae metadatos estructurados de un documento PDF o Imagen usando Google Gemini API.
+     * Extrae datos estructurados de un documento PDF o Imagen usando Google Gemini API.
      */
     public function extractMetadata(string $absoluteFilePath, string $mimeType): array
     {

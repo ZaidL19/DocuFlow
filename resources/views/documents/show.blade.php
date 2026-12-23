@@ -9,7 +9,7 @@
 <div class="row g-4">
     <div class="col-lg-6">
         <div class="card p-4 mb-3">
-            <h5 class="fw-bold mb-3">Metadatos Validados</h5>
+            <h5 class="fw-bold mb-3">Datos Validados</h5>
             <dl class="row mb-0">
                 <dt class="col-sm-4">Asunto:</dt><dd class="col-sm-8">{{ $document->subject }}</dd>
                 <dt class="col-sm-4">Remitente:</dt><dd class="col-sm-8">{{ $document->sender }}</dd>

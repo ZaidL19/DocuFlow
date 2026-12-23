@@ -3,7 +3,7 @@
 @section('content')
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
-        <h3 class="fw-bold mb-0">Revision y Validacion de Metadatos Extraidos</h3>
+        <h3 class="fw-bold mb-0">Revision y Validacion de Datos Extraidos</h3>
         <p class="text-muted small mb-0">Corrige cualquier campo antes de guardar definitivamente en el repositorio.</p>
     </div>
     @if($latestAiLog)

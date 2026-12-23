@@ -4,7 +4,7 @@
 <div class="d-flex justify-content-between align-items-center mb-3">
     <div>
         <h3 class="fw-bold mb-0">Registro de Documentos</h3>
-        <p class="text-muted small mb-0">Elige entre extraccion automatica mediante IA o ingreso manual de metadatos.</p>
+        <p class="text-muted small mb-0">Elige entre extraccion automatica mediante IA o ingreso manual de Datos.</p>
     </div>
 </div>
 
